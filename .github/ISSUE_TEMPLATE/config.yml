@@ -1,0 +1,20 @@
+# Modified by Advanced Micro Devices, Inc. in 2026: links for the ROCm port.
+# Force users to choose a structured template; "blank" issues skip all triage info.
+blank_issues_enabled: false
+
+contact_links:
+  - name: Usage question about upstream cuRobo
+    url: https://github.com/NVlabs/curobo/discussions
+    about: |
+      Questions about cuRobo features that are not specific to ROCm can be asked in upstream's
+      Discussions. This repository is AMD's ROCm port and is not supported by NVIDIA.
+
+  - name: Documentation
+    url: https://nvlabs.github.io/curobo/
+    about: API reference, getting-started tutorials, and how-to guides.
+
+  - name: cuRobo v1 (legacy, v0.7.x)
+    url: https://github.com/NVlabs/curobo/tree/v0.7.8
+    about: |
+      cuRoboV2 has a new API. If you're still on v0.7.x, please pin to the v0.7.8 tag
+      and mention the version in your report.

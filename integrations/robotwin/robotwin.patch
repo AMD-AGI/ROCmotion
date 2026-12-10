@@ -1,0 +1,108 @@
+diff --git a/envs/robot/planner.py b/envs/robot/planner.py
+index 21ae432..0d9f82b 100644
+--- a/envs/robot/planner.py
++++ b/envs/robot/planner.py
+@@ -1,6 +1,7 @@
+ import mplib.planner
+ import mplib
+ import numpy as np
++import os
+ import pdb
+ import traceback
+ import numpy as np
+@@ -9,6 +10,21 @@ from mplib.sapien_utils import SapienPlanner, SapienPlanningWorld
+ import transforms3d as t3d
+ import envs._GLOBAL_CONFIGS as CONFIGS
+ 
++# c4fe7c9 (2025-09-17) yaws aloha-agilex targets by -0.02 (left) / -0.01 (right) rad
++# about the arm base. The released clean_50 demonstrations predate it;
++# ROBOTWIN_ALOHA_YAW_PATCH=0 restores the planner they were collected with.
++_ALOHA_YAW_PATCH = os.environ.get("ROBOTWIN_ALOHA_YAW_PATCH", "1") == "1"
++# ROBOTWIN_CUROBO_V2=1 plans with cuRoboV2 (envs/robot/planner_curobo_v2.py) instead of v0.7.
++_CUROBO_V2 = os.environ.get("ROBOTWIN_CUROBO_V2", "0") == "1"
++
++
++def _aloha_yaw(arms_tag):
++    if arms_tag not in ("left", "right"):
++        raise ValueError(f"Invalid arms_tag: {arms_tag}")
++    if not _ALOHA_YAW_PATCH:
++        return 0.0
++    return -0.02 if arms_tag == "left" else -0.01
++
+ 
+ try:
+     # ********************** CuroboPlanner (optional) **********************
+@@ -111,13 +127,7 @@ try:
+                 T_target = t3d.affines.compose(target_pose_p, t3d.quaternions.quat2mat(target_pose_q), [1, 1, 1])
+                 T_bias = t3d.affines.compose(self.frame_bias, np.eye(3), [1, 1, 1])
+ 
+-                if arms_tag == "left":
+-                    rot = t3d.axangles.axangle2mat([0, 0, 1], -0.02)
+-                elif arms_tag == "right":
+-                    rot = t3d.axangles.axangle2mat([0, 0, 1], -0.01)
+-                else:
+-                    raise ValueError(f"Invalid arms_tag: {arms_tag}")
+-
++                rot = t3d.axangles.axangle2mat([0, 0, 1], _aloha_yaw(arms_tag))
+                 T_rot = t3d.affines.compose([0, 0, 0], rot, [1, 1, 1])
+                 T_new = T_rot @ T_bias @ T_target
+                 target_pose_p = T_new[:3, 3]
+@@ -193,13 +203,7 @@ try:
+                     T_target = t3d.affines.compose(base_target_pose_p, t3d.quaternions.quat2mat(base_target_pose_q), [1, 1, 1])
+                     T_bias = t3d.affines.compose(self.frame_bias, np.eye(3), [1, 1, 1])
+ 
+-                    if arms_tag == "left":
+-                        rot = t3d.axangles.axangle2mat([0, 0, 1], -0.02)
+-                    elif arms_tag == "right":
+-                        rot = t3d.axangles.axangle2mat([0, 0, 1], -0.01)
+-                    else:
+-                        raise ValueError(f"Invalid arms_tag: {arms_tag}")
+-
++                    rot = t3d.axangles.axangle2mat([0, 0, 1], _aloha_yaw(arms_tag))
+                     T_rot = t3d.affines.compose([0, 0, 0], rot, [1, 1, 1])
+                     T_new = T_rot @ T_bias @ T_target
+                     base_target_pose_p = T_new[:3, 3]
+@@ -271,9 +275,13 @@ try:
+             return result_p, result_q
+     
+ except Exception as e:
+-    print('[planner.py]: Something wrong happened when importing CuroboPlanner! Please check if Curobo is installed correctly. If the problem still exists, you can install Curobo from https://github.com/NVlabs/curobo manually.')
+-    print('Exception traceback:')
+-    traceback.print_exc()
++    if not _CUROBO_V2:
++        print('[planner.py]: Something wrong happened when importing CuroboPlanner! Please check if Curobo is installed correctly. If the problem still exists, you can install Curobo from https://github.com/NVlabs/curobo manually.')
++        print('Exception traceback:')
++        traceback.print_exc()
++
++if _CUROBO_V2:
++    from envs.robot.planner_curobo_v2 import CuroboV2Planner as CuroboPlanner
+ 
+ 
+ # ********************** MplibPlanner **********************
+diff --git a/envs/robot/robot.py b/envs/robot/robot.py
+index 9dfc08f..6e528a2 100644
+--- a/envs/robot/robot.py
++++ b/envs/robot/robot.py
+@@ -134,6 +134,10 @@ class Robot:
+         else:
+             if not isinstance(self.left_planner, CuroboPlanner) or not isinstance(self.right_planner, CuroboPlanner):
+                 self.set_planner(scene=scene)
++            elif os.environ.get("ROBOTWIN_CUROBO_V2", "0") == "1":
++                # The subprocess planners above get the same reset on every episode.
++                self.left_planner.reset()
++                self.right_planner.reset()
+ 
+         self.init_joints()
+ 
+@@ -698,7 +702,10 @@ def planner_process_worker(conn, args):
+                 conn.send("ok")
+ 
+             elif msg["cmd"] == "reset":
+-                planner.motion_gen.reset(reset_seed=True)
++                if os.environ.get("ROBOTWIN_CUROBO_V2", "0") == "1":
++                    planner.reset()
++                else:
++                    planner.motion_gen.reset(reset_seed=True)
+                 conn.send("ok")
+ 
+             elif msg["cmd"] == "exit":

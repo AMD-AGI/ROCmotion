@@ -2,7 +2,7 @@
 
 # RoboTwin with ROCmotion
 
-[RoboTwin](https://github.com/RoboTwin-Platform/RoboTwin) plans its scripted expert's motions with cuRobo v0.7.8. These files let it plan with ROCmotion (cuRoboV2 v0.8.0 on ROCm) instead, selected by an environment variable. All RoboTwin results in the [main README](../../README.md) were produced with them.
+[RoboTwin](https://github.com/RoboTwin-Platform/RoboTwin) plans its scripted expert's motions with cuRobo v0.7.8. These files let it plan with ROCmotion (cuRoboV2 on ROCm) instead, selected by an environment variable. All RoboTwin results in the [main README](../../README.md) were produced with them.
 
 - `planner_curobo_v2.py`: `CuroboV2Planner`, a drop-in for RoboTwin's `CuroboPlanner` with the same `plan_path`, `plan_batch` and `plan_grippers` interface. It converts RoboTwin's v0.7 robot ymls to cuRoboV2 robot configs when loading them.
 - `robotwin.patch`: changes to RoboTwin's `envs/robot/planner.py` and `envs/robot/robot.py`. With `ROBOTWIN_CUROBO_V2=1`, `CuroboPlanner` is `CuroboV2Planner`, and both planners' random seeds are reset at the start of every episode, as RoboTwin already does for planners running in subprocesses. Without it, RoboTwin behaves as before.

@@ -1,9 +1,5 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-# SPDX-FileCopyrightText: Copyright (c) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-#
-# Modified by Advanced Micro Devices, Inc. in 2026: use wp.device_from_torch; Warp 1.13 no longer
-# exposes wp.torch.
 #
 """GPU data storage and SDF functions for mesh obstacles with Warp BVH acceleration.
 

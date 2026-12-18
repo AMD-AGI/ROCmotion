@@ -6,9 +6,9 @@
 
 English | [中文](README_zh.md)
 
-ROCmotion is a port of [NVIDIA cuRoboV2](https://github.com/NVlabs/curobo) to AMD GPUs with ROCm. It is based on cuRoboV2 v0.8.0 (tag `v0.8.0`, commit `4ea7736` of NVlabs/curobo) and keeps its API and its Python package, `curobo`, so code written for cuRoboV2 runs on it unchanged. Its pip distribution is named `rocmotion` instead of upstream's `nvidia-curobo`; since both install the `curobo` package, install only one of them.
+ROCmotion is a port of [NVIDIA cuRoboV2](https://github.com/NVlabs/curobo) to AMD GPUs with ROCm. It is based on cuRoboV2 at commit `30843a4` of NVlabs/curobo `main` (tag `v0.8.0` plus 28 upstream commits) and keeps its API and its Python package, `curobo`, so code written for cuRoboV2 runs on it unchanged. Its pip distribution is named `rocmotion` instead of upstream's `nvidia-curobo`; since both install the `curobo` package, install only one of them.
 
-It is a fork of upstream tag `v0.8.0`; the commits of this port are listed under What changed. It is not an NVIDIA project and is not supported by NVIDIA. NVIDIA and CUDA are trademarks of NVIDIA Corporation.
+It is a fork of upstream at commit `30843a4`; the commits of this port are listed under What changed. It is not an NVIDIA project and is not supported by NVIDIA. NVIDIA and CUDA are trademarks of NVIDIA Corporation.
 
 It is separate from the community port [tomasthoresen/curobo](https://github.com/tomasthoresen/curobo), which targets the Radeon 8060S (gfx1151). This port was developed and validated on AMD Instinct MI355X (gfx950), including end to end in RoboTwin 2.0.
 
@@ -29,6 +29,8 @@ cuRoboV2 has three kinds of compute: its own CUDA C++ kernels, compiled at runti
 Unlike our port of cuRobo v0.7.8, no Warp kernel falls back to the CPU: ROCm Warp has a HIP backend.
 
 ## Results
+
+**After the sync with upstream `30843a4`.** On an AMD Instinct MI300X (gfx942), in the `rocm/pytorch:rocm7.2.3_ubuntu24.04_py3.12_pytorch_release_2.10.0` container (PyTorch 2.10.0+rocm7.2.3, Python 3.12) with the same ROCm Warp commit and Pinocchio, each of the 172 test files was run in its own process: 4040 passed, 2 failed, 10 skipped. The failures and skips are the ones described under Test suite below. The code before the sync, run in the same container, gave the same outcome for every test that both versions have. The kinematics kernels, which upstream rewrote, were also checked on serial chains of 8 to 128 joints against a float64 reference: tool poses, Jacobians and the gradients of both agree to a relative error of 2e-6 or better, and the backward pass rejects more than 128 joints. The rest of this section was measured before the sync, on the port of `v0.8.0`.
 
 Test machine: AMD Instinct MI355X (gfx950), 2 × AMD EPYC 9575F, Ubuntu 22.04, amdgpu driver 6.16.6. Two software stacks:
 
@@ -77,7 +79,7 @@ With ten seeds, a difference of one or two is within run-to-run variation. Where
 
 ## Install
 
-Requirements: an AMD GPU supported by ROCm, ROCm with HIPRTC, a ROCm build of PyTorch, and ROCm Warp built against the same ROCm version as PyTorch. Only gfx950 (MI355X) has been tested. Kernels are compiled for the GPU that PyTorch reports, so no architecture needs to be set for cuRobo itself; Warp's native library is built for the architecture given to `build_lib.py`.
+Requirements: an AMD GPU supported by ROCm, ROCm with HIPRTC, a ROCm build of PyTorch, and ROCm Warp built against the same ROCm version as PyTorch. It has been tested on gfx950 (MI355X) and, after the upstream sync, on gfx942 (MI300X). Kernels are compiled for the GPU that PyTorch reports, so no architecture needs to be set for cuRobo itself; Warp's native library is built for the architecture given to `build_lib.py`.
 
 The steps below are the ones the test results were produced with, in a fresh `rocm/pytorch:rocm7.2.2_ubuntu22.04_py3.10_pytorch_release_2.8.0` container (PyTorch 2.8.0+rocm7.2.2, Python 3.10). They take about 5 minutes.
 
@@ -107,7 +109,7 @@ Notes:
 
 ## Usage
 
-The API is upstream's; see the [cuRobo documentation](https://nvlabs.github.io/curobo). On a ROCm build of PyTorch (`torch.version.hip` is set) the HIP code paths are selected automatically; on NVIDIA GPUs none of them are active and the package behaves as upstream v0.8.0.
+The API is upstream's; see the [cuRobo documentation](https://nvlabs.github.io/curobo). On a ROCm build of PyTorch (`torch.version.hip` is set) the HIP code paths are selected automatically; on NVIDIA GPUs none of them are active and the package behaves as upstream at `30843a4`.
 
 - **Kernel compilation.** cuRobo compiles each kernel with HIPRTC the first time it is used. HIPRTC is slower than NVRTC, so the code objects are cached on disk, in `$CUROBO_HIP_KERNEL_CACHE` if set, otherwise `~/.cache/curobo/hip`. For a Franka motion planner, the first run compiled 10 code objects, and construction plus `warmup()` took 13.1 s against 9.4 s with a warm cache. The cache key includes the kernel source, the compile flags, the GPU architecture and the HIP version, so a stale entry is never reused.
 - **HIP graphs** work as upstream's CUDA graphs. `DEBUG_CLR_GRAPH_PACKET_CAPTURE=0`, which the v0.7.8 port needed, is not needed with the stack above. The benchmark and RoboTwin runs in Results set it.
@@ -123,12 +125,12 @@ These planner options were added because of RoboTwin, but they are generic and o
 
 ## What changed
 
-The commits on top of `v0.8.0`:
+The commits on top of upstream `30843a4`:
 
 1. **Compile and launch the runtime kernels with HIPRTC.** `hip_core.py` implements the subset of `cuda.core` and `cuda.bindings.runtime` that the `cuda_core` backend uses, with HIPRTC and `hipModuleLaunchKernel` through the HIP runtime PyTorch has loaded, so streams and graph capture are shared with PyTorch. `_api.py` picks `cuda.core` or the HIP implementation from the PyTorch build. `kernel_cache.py` uses gfx architecture names and skips the NVRTC header lookup on HIP.
-2. **64-lane wavefronts.** cuRobo's kernels assume 32-lane warps (full masks of `0xffffffff`, `threadIdx.x % 32`, 32-bit ballots fed to `__brev` / `__ffs`). CDNA wavefronts have 64 lanes, so `rocm_warp_compat.h` restricts the 32-bit-mask ballot, shuffle and syncwarp primitives to the caller's 32-lane half of the wavefront. A shuffle from a lane that has already exited, or from past the end of the 32-lane segment, returns zero instead of a stale register. `warp_reduce` no longer shifts past bit 31. `helper_math.h` skips the vector operators HIP already defines. `CollisionPair` has a trivial default constructor on ROCm so that it can be `__shared__`.
+2. **64-lane wavefronts.** cuRobo's kernels assume 32-lane warps (full masks of `0xffffffff`, `threadIdx.x % 32`, 32-bit ballots fed to `__brev` / `__ffs`). CDNA wavefronts have 64 lanes, so `rocm_warp_compat.h` restricts the 32-bit-mask ballot, shuffle and syncwarp primitives to the caller's 32-lane half of the wavefront. A shuffle from a lane that has already exited, or from past the end of its segment (32 lanes, or the width passed to `__shfl_down_sync`), returns zero instead of a stale register. `warp_reduce` no longer shifts past bit 31. `helper_math.h` skips the vector operators HIP already defines. `CollisionPair` has a trivial default constructor on ROCm so that it can be `__shared__`.
 3. **Graph capture with ROCm Warp.** ROCm Warp's `wp.from_torch()` synchronizes PyTorch's current stream by default, which invalidates a graph capture in progress. During capture the synchronization is skipped; kernels captured into the same graph are already ordered by the stream.
-4. **PyTorch without CUDA, Warp 1.13.** `is_cuda_graph_reset_available()` handles `torch.version.cuda` being `None`. `wp.device_from_torch` replaces `wp.torch.device_from_torch`, which Warp 1.13 no longer exposes.
+4. **PyTorch without CUDA.** `is_cuda_graph_reset_available()` handles `torch.version.cuda` being `None`. Before the sync with `30843a4`, this commit also replaced `wp.torch.device_from_torch`, which Warp 1.13 no longer exposes; upstream now makes that change itself.
 5. **Self-collision padding fix (upstream bug, affects NVIDIA too).** `collision_sphere_buffer` inflates the robot's spheres for world collision. The loader subtracts it from a copy of the self-collision padding so that self-collision sees the original sphere sizes, but then passed the unadjusted padding on. Any positive `collision_sphere_buffer` therefore also inflated self-collision and reported collisions between adjacent links in valid configurations.
 6. **`wrap_ik_solutions_to_current_state`** (see Usage).
 7. **`seed_ik_with_current_and_default_state`** (see Usage).
@@ -139,7 +141,7 @@ The commits on top of `v0.8.0`:
 
 ## Limitations
 
-- Tested on one GPU model (MI355X, gfx950) and the two software stacks listed under Results.
+- Tested on MI355X (gfx950) with the two software stacks listed under Results. After the upstream sync, only the test suite and the kinematics check were run, on MI300X (gfx942); the planning benchmark and RoboTwin were not rerun.
 - With RoboTwin's piper robot, this port's trajectories are slower than v0.7.8's and the expert solves fewer seeds (see Results).
 - The deprecated `pybind` backend is not ported.
 - CUDA graph reset is not available on ROCm.
@@ -169,7 +171,7 @@ Please cite cuRoboV2:
 
 ---
 
-*Upstream README (v0.8.0) follows.*
+*Upstream README (at `30843a4`, unchanged since v0.8.0) follows.*
 
 # cuRobo
 

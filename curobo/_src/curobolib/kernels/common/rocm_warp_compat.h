@@ -33,14 +33,16 @@ __device__ __forceinline__ void __syncwarp(unsigned mask)
   __builtin_amdgcn_fence(__ATOMIC_ACQUIRE, "wavefront");
 }
 
+// width must be a power of two no larger than 32, as with CUDA's 32-lane warps.
 template <typename T>
-__device__ __forceinline__ T __shfl_down_sync(unsigned mask, T var, unsigned delta)
+__device__ __forceinline__ T __shfl_down_sync(unsigned mask, T var, unsigned delta, int width = 32)
 {
   const unsigned long long active = __ballot(1);
   const unsigned lane = __lane_id();
-  const T other = __shfl_down(var, delta, 32);
+  const T other = __shfl_down(var, delta, width);
   const unsigned src = lane + delta;
-  const bool valid = ((lane & 31u) + delta < 32u) && ((active >> src) & 1ull);
+  const unsigned w = static_cast<unsigned>(width);
+  const bool valid = ((lane & (w - 1u)) + delta < w) && ((active >> src) & 1ull);
   return valid ? other : static_cast<T>(0);
 }
 #endif

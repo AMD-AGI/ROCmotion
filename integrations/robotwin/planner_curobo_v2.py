@@ -12,7 +12,6 @@ import torch
 import transforms3d as t3d
 import yaml
 
-from curobo._src.cost.cost_pose_metric import PoseCostMetric
 from curobo.motion_planner import MotionPlanner, MotionPlannerCfg
 from curobo.batch_motion_planner import BatchMotionPlanner
 from curobo.types import GoalToolPose, JointState, Pose
@@ -31,7 +30,7 @@ _V1_ONLY_KINEMATICS_KEYS = (
 _GRAPH_FROM_ATTEMPT = 3
 _PLAN_TIMEOUT_S = float(os.environ.get("ROBOTWIN_CUROBO_V2_PLAN_TIMEOUT", "10"))
 # ROBOTWIN_CUROBO_V2_IK_OPTIONS=0 leaves out IK options that upstream cuRoboV2
-# (NVlabs/curobo 4ea7736) does not have.
+# (NVlabs/curobo 30843a4) does not have.
 _IK_OPTIONS = (
     dict(wrap_ik_solutions_to_current_state=True, seed_ik_with_current_and_default_state=True)
     if os.environ.get("ROBOTWIN_CUROBO_V2_IK_OPTIONS", "1") == "1" else {}
@@ -222,10 +221,6 @@ class CuroboV2Planner:
                 return False
         return torch.count_nonzero(torch.abs(local.position[..., hold_vec_weight[3:] > 0.0]) > 0.005) == 0
 
-    def _set_pose_metric(self, planner, metric):
-        planner.ik_solver.update_pose_cost_metric({self.tool_frame: metric})
-        planner.trajopt_solver.update_pose_cost_metric({self.tool_frame: metric})
-
     def _arm_trajectory(self, trajectory):
         trajectory = trajectory.reorder(self.active_joints_name)
         return trajectory.position.cpu().numpy(), trajectory.velocity.cpu().numpy()
@@ -259,16 +254,13 @@ class CuroboV2Planner:
 
     def _plan(self, planner, start_state, goal_pose, constraint_pose, max_attempts):
         goal = GoalToolPose.from_poses({self.tool_frame: goal_pose}, num_goalset=1)
-        if constraint_pose is None:
-            return self._plan_attempts(planner, goal, start_state, max_attempts)
-        hold_vec_weight = torch.as_tensor(constraint_pose, dtype=torch.float32, device=self._device)
-        if not self._hold_metric_is_valid(hold_vec_weight, start_state, goal_pose):
-            return None
-        self._set_pose_metric(planner, PoseCostMetric(hold_partial_pose=True, hold_vec_weight=hold_vec_weight))
-        try:
-            return self._plan_attempts(planner, goal, start_state, max_attempts)
-        finally:
-            self._set_pose_metric(planner, PoseCostMetric.reset_metric())
+        if constraint_pose is not None:
+            # cuRoboV2 has no hold_partial_pose cost: constraint_pose is only checked for
+            # feasibility, as cuRobo v0.7 does before planning, and does not constrain the path.
+            hold_vec_weight = torch.as_tensor(constraint_pose, dtype=torch.float32, device=self._device)
+            if not self._hold_metric_is_valid(hold_vec_weight, start_state, goal_pose):
+                return None
+        return self._plan_attempts(planner, goal, start_state, max_attempts)
 
     @_keeps_global_rng
     def plan_path(

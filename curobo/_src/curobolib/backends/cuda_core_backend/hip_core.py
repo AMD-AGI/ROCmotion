@@ -276,5 +276,5 @@ class cudart:
         return (err, value.value)
 
 
-def find_include_dir() -> Optional[str]:
+def find_include_dir(libname: str = "nvrtc") -> Optional[str]:
     return None

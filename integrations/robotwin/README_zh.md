@@ -2,7 +2,7 @@
 
 # 在 RoboTwin 中使用 ROCmotion
 
-[RoboTwin](https://github.com/RoboTwin-Platform/RoboTwin) 的脚本专家用 cuRobo v0.7.8 规划动作。这里的文件让它改用 ROCmotion（基于 cuRoboV2 v0.8.0 的 ROCm 移植），通过一个环境变量切换。[主 README](../../README_zh.md) 中所有 RoboTwin 结果都是用这些文件跑出来的。
+[RoboTwin](https://github.com/RoboTwin-Platform/RoboTwin) 的脚本专家用 cuRobo v0.7.8 规划动作。这里的文件让它改用 ROCmotion（cuRoboV2 的 ROCm 移植），通过一个环境变量切换。[主 README](../../README_zh.md) 中所有 RoboTwin 结果都是用这些文件跑出来的。
 
 - `planner_curobo_v2.py`：`CuroboV2Planner`，可直接替换 RoboTwin 的 `CuroboPlanner`，`plan_path`、`plan_batch` 和 `plan_grippers` 接口相同。加载时把 RoboTwin 的 v0.7 机器人 yml 转换成 cuRoboV2 的机器人配置。
 - `robotwin.patch`：对 RoboTwin 的 `envs/robot/planner.py` 和 `envs/robot/robot.py` 的修改。设置 `ROBOTWIN_CUROBO_V2=1` 时，`CuroboPlanner` 就是 `CuroboV2Planner`，并且两个规划器的随机种子在每个 episode 开始时重置（RoboTwin 对子进程中运行的规划器本来就这样做）。不设置时，RoboTwin 的行为不变。

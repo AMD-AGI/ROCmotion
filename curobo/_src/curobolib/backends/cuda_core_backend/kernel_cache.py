@@ -193,12 +193,17 @@ class CudaCoreKernelCache:
         # Setup include paths following common.py pattern
         include_paths = [str(inc) for inc in include_dirs]
 
-        # Add CUDA system includes
-        cuda_include = find_include_dir()
-        if cuda_include is not None and os.path.isdir(cuda_include):
-            include_paths.append(cuda_include)
-        elif not IS_HIP:
-            log_and_raise("CUDA include directory not found, compilation may fail for system headers")
+        # Add CUDA system includes. If kernels start including CCCL or
+        # cooperative_groups headers again, add "cccl" here.
+        for libname in ("cudart", "nvrtc"):
+            cuda_include = find_include_dir(libname)
+            if cuda_include is not None and os.path.isdir(cuda_include):
+                include_paths.append(cuda_include)
+
+        if not IS_HIP and not any(
+            os.path.exists(os.path.join(path, "nvrtc.h")) for path in include_paths
+        ):
+            log_and_raise("CUDA NVRTC include directory not found, compilation may fail")
 
 
 

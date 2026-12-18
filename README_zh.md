@@ -4,9 +4,9 @@
 
 [English](README.md) | 中文
 
-ROCmotion 把 [NVIDIA cuRoboV2](https://github.com/NVlabs/curobo) 移植到了支持 ROCm 的 AMD GPU 上。它基于 cuRoboV2 v0.8.0（NVlabs/curobo 的标签 `v0.8.0`，提交 `4ea7736`），保留了 cuRoboV2 的 API 和 Python 包名 `curobo`，所以为 cuRoboV2 写的代码不用修改就能在它上面运行。它的 pip 发行包名是 `rocmotion`，而不是上游的 `nvidia-curobo`；两者安装的都是 `curobo` 包，所以只能装其中一个。
+ROCmotion 把 [NVIDIA cuRoboV2](https://github.com/NVlabs/curobo) 移植到了支持 ROCm 的 AMD GPU 上。它基于 NVlabs/curobo `main` 分支的提交 `30843a4`（标签 `v0.8.0` 之后又有 28 个上游提交），保留了 cuRoboV2 的 API 和 Python 包名 `curobo`，所以为 cuRoboV2 写的代码不用修改就能在它上面运行。它的 pip 发行包名是 `rocmotion`，而不是上游的 `nvidia-curobo`；两者安装的都是 `curobo` 包，所以只能装其中一个。
 
-它是上游标签 `v0.8.0` 的一个 fork，本移植的提交列在"改动内容"一节。本项目不是 NVIDIA 的项目，也不受 NVIDIA 支持。NVIDIA 和 CUDA 是 NVIDIA Corporation 的商标。
+它是上游提交 `30843a4` 的一个 fork，本移植的提交列在"改动内容"一节。本项目不是 NVIDIA 的项目，也不受 NVIDIA 支持。NVIDIA 和 CUDA 是 NVIDIA Corporation 的商标。
 
 它与社区移植 [tomasthoresen/curobo](https://github.com/tomasthoresen/curobo) 无关，后者面向 Radeon 8060S（gfx1151）。本移植在 AMD Instinct MI355X（gfx950）上开发和验证，包括在 RoboTwin 2.0 中的端到端验证。
 
@@ -32,6 +32,8 @@ cuRoboV2 的计算分三类：
 和我们之前的 cuRobo v0.7.8 移植不同，这里没有任何 Warp kernel 退回到 CPU 上运行，因为 ROCm Warp 本身有 HIP 后端。
 
 ## 结果
+
+**与上游 `30843a4` 同步之后。** 在 AMD Instinct MI300X（gfx942）上，使用 `rocm/pytorch:rocm7.2.3_ubuntu24.04_py3.12_pytorch_release_2.10.0` 容器（PyTorch 2.10.0+rocm7.2.3，Python 3.12）、同一个 ROCm Warp 提交并装上 Pinocchio，172 个测试文件每个单独起一个进程运行：4040 个通过，2 个失败，10 个跳过。失败和跳过的用例就是下文"测试套件"中说明的那些。同步前的代码在同一个容器里运行，两个版本都有的测试，结果全部相同。上游重写了运动学 kernel，所以我们还在 8 到 128 个关节的串联链上，用 float64 参考实现做了核对：工具位姿、雅可比矩阵以及两者的梯度，相对误差都不超过 2e-6；超过 128 个关节时，反向传播会报错拒绝。本节其余结果都是在同步之前、基于 `v0.8.0` 的移植上测得的。
 
 测试机器：AMD Instinct MI355X（gfx950），2 × AMD EPYC 9575F，Ubuntu 22.04，amdgpu 驱动 6.16.6。用了两套软件环境：
 
@@ -80,7 +82,7 @@ cuRoboV2 的计算分三类：
 
 ## 安装
 
-要求：ROCm 支持的 AMD GPU；带 HIPRTC 的 ROCm；ROCm 版 PyTorch；以及用和 PyTorch 相同 ROCm 版本编译的 ROCm Warp。目前只测试过 gfx950（MI355X）。cuRobo 的 kernel 会针对 PyTorch 报告的 GPU 编译，所以 cuRobo 本身不需要指定架构；Warp 的原生库则按 `build_lib.py` 参数里给的架构编译。
+要求：ROCm 支持的 AMD GPU；带 HIPRTC 的 ROCm；ROCm 版 PyTorch；以及用和 PyTorch 相同 ROCm 版本编译的 ROCm Warp。测试过 gfx950（MI355X），与上游同步后又在 gfx942（MI300X）上测试过。cuRobo 的 kernel 会针对 PyTorch 报告的 GPU 编译，所以 cuRobo 本身不需要指定架构；Warp 的原生库则按 `build_lib.py` 参数里给的架构编译。
 
 下面就是产出测试结果时实际执行的步骤，在一个全新的 `rocm/pytorch:rocm7.2.2_ubuntu22.04_py3.10_pytorch_release_2.8.0` 容器里进行（PyTorch 2.8.0+rocm7.2.2，Python 3.10），大约需要 5 分钟。
 
@@ -110,7 +112,7 @@ python -m pytest -o addopts="" curobo/tests/_src/curobolib/test_rocm_port.py
 
 ## 使用
 
-API 和上游完全一样，见 [cuRobo 文档](https://nvlabs.github.io/curobo)。在 ROCm 版 PyTorch 上（`torch.version.hip` 不为空）会自动走 HIP 代码路径；在 NVIDIA GPU 上这些代码路径都不会生效，行为和上游 v0.8.0 一致。
+API 和上游完全一样，见 [cuRobo 文档](https://nvlabs.github.io/curobo)。在 ROCm 版 PyTorch 上（`torch.version.hip` 不为空）会自动走 HIP 代码路径；在 NVIDIA GPU 上这些代码路径都不会生效，行为和上游 `30843a4` 一致。
 
 - **kernel 编译。** 每个 kernel 第一次用到时由 HIPRTC 编译。HIPRTC 比 NVRTC 慢，所以编译出的代码对象会缓存到磁盘：设置了 `$CUROBO_HIP_KERNEL_CACHE` 就放在那里，否则放在 `~/.cache/curobo/hip`。以 Franka 运动规划器为例，第一次运行编译了 10 个代码对象，构造加 `warmup()` 用时 13.1 秒；缓存命中时是 9.4 秒。缓存键包含 kernel 源码、编译参数、GPU 架构和 HIP 版本，因此不会误用过期的缓存。
 - **HIP graph** 的用法和上游的 CUDA graph 一样。v0.7.8 移植需要设置的 `DEBUG_CLR_GRAPH_PACKET_CAPTURE=0`，在上面这套环境里不需要。"结果"一节中的性能对比和 RoboTwin 评测是设了这个变量跑的。
@@ -126,12 +128,12 @@ API 和上游完全一样，见 [cuRobo 文档](https://nvlabs.github.io/curobo)
 
 ## 改动内容
 
-`v0.8.0` 之上的提交：
+上游 `30843a4` 之上的提交：
 
 1. **用 HIPRTC 编译和启动运行时 kernel。** `hip_core.py` 实现了 `cuda_core` 后端用到的那部分 `cuda.core` 和 `cuda.bindings.runtime` 接口，底层是 HIPRTC 和 `hipModuleLaunchKernel`，并且使用 PyTorch 已加载的 HIP 运行时，因此 stream 和 graph 录制都与 PyTorch 共享。`_api.py` 根据 PyTorch 的构建类型选择 `cuda.core` 或 HIP 实现。`kernel_cache.py` 使用 gfx 架构名，并在 HIP 上跳过 NVRTC 头文件查找。
-2. **适配 64 线程的 wavefront。** cuRobo 的 kernel 默认 warp 是 32 线程：全掩码写成 `0xffffffff`，用 `threadIdx.x % 32` 取 lane，32 位 ballot 结果交给 `__brev` / `__ffs`。CDNA 的 wavefront 是 64 线程，所以 `rocm_warp_compat.h` 把带 32 位掩码的 ballot、shuffle 和 syncwarp 限制在调用者所在的 32 线程半区内。如果 shuffle 的源 lane 已经退出，或者超出了 32 线程段，返回 0，而不是寄存器里的残留值。`warp_reduce` 不再做超过第 31 位的移位。`helper_math.h` 跳过 HIP 已经定义的向量运算符。`CollisionPair` 在 ROCm 上使用平凡默认构造函数，这样才能声明为 `__shared__`。
+2. **适配 64 线程的 wavefront。** cuRobo 的 kernel 默认 warp 是 32 线程：全掩码写成 `0xffffffff`，用 `threadIdx.x % 32` 取 lane，32 位 ballot 结果交给 `__brev` / `__ffs`。CDNA 的 wavefront 是 64 线程，所以 `rocm_warp_compat.h` 把带 32 位掩码的 ballot、shuffle 和 syncwarp 限制在调用者所在的 32 线程半区内。如果 shuffle 的源 lane 已经退出，或者超出了所在的段（32 线程，或传给 `__shfl_down_sync` 的宽度），返回 0，而不是寄存器里的残留值。`warp_reduce` 不再做超过第 31 位的移位。`helper_math.h` 跳过 HIP 已经定义的向量运算符。`CollisionPair` 在 ROCm 上使用平凡默认构造函数，这样才能声明为 `__shared__`。
 3. **兼容 ROCm Warp 的 graph 录制。** ROCm Warp 的 `wp.from_torch()` 默认会同步 PyTorch 当前的 stream，这会让正在进行的 graph 录制失效。现在录制期间会跳过这次同步；录进同一个 graph 的 kernel 本来就由 stream 保证顺序。
-4. **兼容不带 CUDA 的 PyTorch 和 Warp 1.13。** `is_cuda_graph_reset_available()` 能处理 `torch.version.cuda` 为 `None` 的情况。用 `wp.device_from_torch` 替换了 Warp 1.13 中已经不存在的 `wp.torch.device_from_torch`。
+4. **兼容不带 CUDA 的 PyTorch。** `is_cuda_graph_reset_available()` 能处理 `torch.version.cuda` 为 `None` 的情况。与 `30843a4` 同步之前，这个提交还用 `wp.device_from_torch` 替换了 Warp 1.13 中已经不存在的 `wp.torch.device_from_torch`；现在上游自己做了这项修改。
 5. **自碰撞 padding 修复（上游 bug，NVIDIA 上同样存在）。** `collision_sphere_buffer` 用于在世界碰撞检测中放大机器人的碰撞球。loader 会在自碰撞 padding 的副本里减掉这个值，让自碰撞看到的仍是原始球大小，但随后传下去的却是没减过的 padding。结果是只要 `collision_sphere_buffer` 为正，自碰撞的球也会被放大，在合法构型下误报相邻连杆碰撞。
 6. **`wrap_ik_solutions_to_current_state`**（见"使用"一节）。
 7. **`seed_ik_with_current_and_default_state`**（见"使用"一节）。
@@ -142,7 +144,7 @@ API 和上游完全一样，见 [cuRobo 文档](https://nvlabs.github.io/curobo)
 
 ## 局限
 
-- 只在一种 GPU（MI355X，gfx950）和"结果"一节列出的两套软件环境上测试过。
+- 在 MI355X（gfx950）上用"结果"一节列出的两套软件环境测试过。与上游同步后，只在 MI300X（gfx942）上跑了测试套件和运动学核对，没有重新做规划性能对比和 RoboTwin 评测。
 - 在 RoboTwin 的 piper 机器人上，本移植的轨迹比 v0.7.8 慢，专家能解出的种子更少（见"结果"一节）。
 - 已弃用的 `pybind` 后端没有移植。
 - ROCm 上不能用 CUDA graph reset。

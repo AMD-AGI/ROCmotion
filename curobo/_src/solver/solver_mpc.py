@@ -12,7 +12,7 @@ import torch
 
 # CuRobo
 from curobo._src.cost.tool_pose_criteria import ToolPoseCriteria
-from curobo._src.geom.collision import SceneCollision
+from curobo._src.geom.collision.collision_scene import SceneCollision
 from curobo._src.rollout.goal_registry import GoalRegistry
 from curobo._src.rollout.metrics import RolloutMetrics
 from curobo._src.solver.solve_mode import SolveMode
@@ -23,6 +23,7 @@ from curobo._src.solver.solver_ik_cfg import IKSolverCfg
 from curobo._src.solver.solver_mpc_cfg import MPCSolverCfg
 from curobo._src.solver.solver_mpc_result import MPCSolverResult
 from curobo._src.state.state_joint import JointState
+from curobo._src.types.control_space import ControlSpace
 from curobo._src.types.tool_pose import GoalToolPose, ToolPose
 from curobo._src.util.cuda_event_timer import CudaEventTimer
 from curobo._src.util.logging import log_and_raise, log_info
@@ -41,8 +42,16 @@ class MPCSolver:
         self.core = SolverCore(config.core_cfg, scene_collision_checker)
 
         # Trajectory execution manager
+        command_start_idx = 0
+        transition_cfg = self.config.metrics_rollout_config.transition_model_cfg
+        if (
+            transition_cfg is not None
+            and transition_cfg.control_space in ControlSpace.bspline_types()
+        ):
+            command_start_idx = self.config.interpolation_steps
         self.trajectory_execution_manager = TrajectoryExecutionManager(
-            self.config.interpolation_steps
+            self.config.interpolation_steps,
+            command_start_idx=command_start_idx,
         )
 
         self._mpc_setup_complete = False
@@ -162,9 +171,6 @@ class MPCSolver:
         return self.core.sample_configs(
             num_samples, rejection_ratio, self.config.optimizer_collision_activation_distance
         )
-
-    def update_pose_cost_metric(self, pose_cost_metric):
-        return self.core.update_pose_cost_metric(pose_cost_metric)
 
     def update_link_inertial(self, link_name, mass=None, com=None, inertia=None):
         return self.core.update_link_inertial(link_name, mass, com, inertia)

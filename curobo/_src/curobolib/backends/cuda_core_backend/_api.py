@@ -23,5 +23,5 @@ else:
     from cuda import pathfinder
     from cuda.core import Device, LaunchConfig, Program, ProgramOptions, launch  # noqa: F401
 
-    def find_include_dir():
-        return pathfinder.find_nvidia_header_directory("nvrtc")
+    def find_include_dir(libname: str = "nvrtc"):
+        return pathfinder.find_nvidia_header_directory(libname)
